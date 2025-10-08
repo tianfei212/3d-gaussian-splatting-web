@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D点云查看器</title>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.140.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.140.0/examples/jsm/"
+            }
+        }
+    </script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        
+        #container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        
+        #renderArea {
+            position: absolute;
+            left: 280px;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            background: #000;
+            overflow: hidden;
+        }
+        
+        #renderArea canvas {
+            width: 100% !important;
+            height: 100% !important;
+            display: block;
+        }
+        
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            color: white;
+        }
+        
+        .control-group {
+            margin-bottom: 10px;
+        }
+        
+        label {
+            display: inline-block;
+            width: 100px;
+            font-size: 12px;
+        }
+        
+        input[type="range"] {
+            width: 150px;
+        }
+        
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 2px;
+        }
+        
+        button:hover {
+            background: #45a049;
+        }
+        
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 12px;
+        }
+        
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 18px;
+            z-index: 200;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="loading">正在加载点云数据...</div>
+        <div id="renderArea"></div>
+        
+        <div id="controls">
+            <h3 style="margin-top: 0;">3D点云控制</h3>
+            
+            <div class="control-group">
+                <label>点大小:</label>
+                <input type="range" id="pointSize" min="1" max="100" step="1" value="90">
+                <span id="pointSizeValue">90</span>
+            </div>
+            
+            <div class="control-group">
+                <label>透明度:</label>
+                <input type="range" id="opacity" min="0.1" max="1" step="0.1" value="0.8">
+                <span id="opacityValue">0.8</span>
+            </div>
+            
+            <div class="control-group">
+                <label>深度范围:</label>
+                <input type="range" id="depthMin" min="0" max="100" step="1" value="0">
+                <span id="depthMinValue">0%</span>
+                <br>
+                <input type="range" id="depthMax" min="0" max="100" step="1" value="100">
+                <span id="depthMaxValue">100%</span>
+            </div>
+            
+            <div class="control-group">
+                <label>深度增强:</label>
+                <input type="range" id="depthScale" min="0.1" max="3" step="0.1" value="1">
+                <span id="depthScaleValue">1.0</span>
+            </div>
+            
+            <div class="control-group">
+                <button id="resetViewBtn">重置视角</button>
+                <button id="toggleAnimationBtn">动画</button>
+                <button id="downloadImageBtn">截图</button>
+            </div>
+            
+            <div class="control-group">
+                <button id="rainbowColorBtn">彩虹色</button>
+                <button id="depthColorBtn">深度色</button>
+                <button id="originalColorBtn">原始色</button>
+            </div>
+        </div>
+        
+        <div id="info">
+            <div>状态: <span id="loadingStatus">初始化中...</span></div>
+            <div>点数: <span id="pointCount">0</span></div>
+            <div>原始图像尺寸: <span id="imageDimensions">未知</span></div>
+                <div>预览图像尺寸: <span id="previewDimensions">未知</span></div>
+            <div>FPS: <span id="fps">0</span></div>
+            <div>鼠标: 左键旋转, 右键平移, 滚轮缩放</div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+        
+        let scene, camera, renderer, controls, pointCloud;
+        let originalColors = [];
+        let originalPositions = [];
+        let isAnimating = false;
+        let animationId;
+        let frameCount = 0;
+        let lastTime = Date.now();
+        
+        // 更新状态显示
+        function updateStatus(message) {
+            document.getElementById('loadingStatus').textContent = message;
+            console.log('状态更新:', message);
+        }
+        
+        // 加载图像元数据
+        async function loadImageMetadata(sessionId, filename) {
+            try {
+                const response = await fetch(`/metadata/${sessionId}/${filename}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    const metadata = data.metadata;
+                    const originalWidth = metadata.original_image_width;
+                    const originalHeight = metadata.original_image_height;
+                    const previewWidth = metadata.preview_image_width || '未知';
+                    const previewHeight = metadata.preview_image_height || '未知';
+                    
+                    document.getElementById('imageDimensions').textContent = `${originalWidth} × ${originalHeight}`;
+                    document.getElementById('previewDimensions').textContent = `${previewWidth} × ${previewHeight}`;
+                    console.log(`原始图像尺寸: ${originalWidth} × ${originalHeight}`);
+                    console.log(`预览图像尺寸: ${previewWidth} × ${previewHeight}`);
+                    console.log('元数据:', metadata);
+                } else {
+                    console.error('获取元数据失败:', data.error);
+                    document.getElementById('imageDimensions').textContent = '未知';
+                    document.getElementById('previewDimensions').textContent = '未知';
+                }
+            } catch (error) {
+                console.error('加载元数据时出错:', error);
+                document.getElementById('imageDimensions').textContent = '未知';
+                document.getElementById('previewDimensions').textContent = '未知';
+            }
+        }
+        
+        // 初始化3D场景
+        function init() {
+            updateStatus('创建3D场景...');
+            
+            // 获取渲染区域的实际尺寸
+            const renderArea = document.getElementById('renderArea');
+            const displayWidth = renderArea.clientWidth;
+            const displayHeight = renderArea.clientHeight;
+            
+            console.log(`渲染区域尺寸: ${displayWidth} x ${displayHeight}`);
+            
+            // 创建场景
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x000000);
+            updateStatus('场景创建完成');
+            
+            // 创建相机
+            camera = new THREE.PerspectiveCamera(75, displayWidth / displayHeight, 0.01, 10000);
+            camera.position.set(5, 5, 5);
+            console.log('相机创建完成，近平面:', camera.near, '远平面:', camera.far);
+            updateStatus('相机创建完成');
+            
+            // 创建渲染器
+            renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+            renderer.setSize(displayWidth, displayHeight);
+            
+            // 将渲染器添加到专用的渲染区域
+            renderArea.appendChild(renderer.domElement);
+            updateStatus('渲染器创建完成');
+            
+            // 添加控制器
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            updateStatus('控制器创建完成');
+            
+            // 添加光源
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(1, 1, 1);
+            scene.add(directionalLight);
+            updateStatus('光源添加完成');
+            
+            // 加载点云数据
+            loadPointCloud();
+            
+            // 设置控制器事件
+            setupControls();
+            
+            // 开始渲染循环
+            animate();
+            updateStatus('渲染循环启动');
+        }
+        
+        // 加载点云数据
+        function loadPointCloud() {
+            const plyFile = new URLSearchParams(window.location.search).get('file');
+            if (!plyFile) {
+                updateStatus('错误: 未指定点云文件');
+                return;
+            }
+            
+            updateStatus('解析文件路径...');
+            // 解析文件路径
+            const fileParts = plyFile.split('/');
+            const sessionId = fileParts[0];
+            const filename = fileParts[1];
+            
+            updateStatus(`开始加载点云文件: ${filename}`);
+            // 使用Three.js的PLY加载器
+            const loader = new PLYLoader();
+            console.log('开始加载PLY文件:', `/download/${sessionId}/${filename}`);
+            loader.load(
+                `/download/${sessionId}/${filename}`,
+                function(geometry) {
+                    updateStatus('PLY文件加载成功');
+                    console.log('PLY文件加载成功');
+                    console.log('几何体信息:', geometry);
+                    console.log('点数量:', geometry.attributes.position.count);
+                    
+                    updateStatus(`处理点云数据 (${geometry.attributes.position.count} 个点)...`);
+                    document.getElementById('loading').style.display = 'none';
+                    
+                    // 创建点云材质
+                    const material = new THREE.PointsMaterial({
+                        size: 90.0,  // 默认点大小设置为90，提高可见性
+                        vertexColors: true,
+                        transparent: false,
+                        opacity: 1.0,
+                        sizeAttenuation: true,  // 启用距离衰减，让点云更自然
+                        alphaTest: 0.1
+                    });
+                    console.log('材质创建完成:', material);
+                    
+                    // 如果没有颜色，添加默认颜色
+                    if (!geometry.attributes.color) {
+                        const positions = geometry.attributes.position;
+                        const colors = new Float32Array(positions.count * 3);
+                        
+                        for (let i = 0; i < positions.count; i++) {
+                            const x = positions.getX(i);
+                            const y = positions.getY(i);
+                            const z = positions.getZ(i);
+                            
+                            // 使用更鲜艳的颜色方案
+                            colors[i * 3] = Math.abs(Math.sin(x * 0.1)) * 0.8 + 0.2; // R
+                            colors[i * 3 + 1] = Math.abs(Math.sin(y * 0.1)) * 0.8 + 0.2; // G
+                            colors[i * 3 + 2] = Math.abs(Math.sin(z * 0.1)) * 0.8 + 0.2; // B
+                        }
+                        
+                        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+                    }
+                    
+                    // 保存原始颜色和位置
+                    originalColors = geometry.attributes.color.array.slice();
+                    originalPositions = geometry.attributes.position.array.slice();
+                    updateStatus('保存原始数据完成');
+                    
+                    // 创建点云对象
+                    pointCloud = new THREE.Points(geometry, material);
+                    pointCloud.visible = true;  // 强制设置为可见
+                    pointCloud.frustumCulled = false;  // 禁用视锥体剔除
+                    console.log('点云对象创建完成:', pointCloud);
+                    console.log('点云包围盒:', pointCloud.geometry.boundingBox);
+                    updateStatus('创建点云对象完成');
+                    
+                    // 修复倒置问题：翻转Y轴
+                    pointCloud.scale.y = -1;
+                    console.log('已修复点云倒置问题');
+                    
+                    scene.add(pointCloud);
+                    console.log('点云已添加到场景');
+                    console.log('场景中的对象数量:', scene.children.length);
+                    updateStatus('点云已添加到场景');
+                    
+                    // 更新信息
+                    document.getElementById('pointCount').textContent = geometry.attributes.position.count;
+                    
+                    // 调整相机位置
+                    geometry.computeBoundingBox();
+                    const box = geometry.boundingBox;
+                    const center = box.getCenter(new THREE.Vector3());
+                    const size = box.getSize(new THREE.Vector3());
+                    
+                    // 获取真实的图像尺寸信息
+                    loadImageMetadata(sessionId, filename);
+                    const maxDim = Math.max(size.x, size.y, size.z);
+                    
+                    console.log('包围盒信息:', box);
+                    console.log(`点云中心: (${center.x.toFixed(2)}, ${center.y.toFixed(2)}, ${center.z.toFixed(2)})`);
+                    console.log(`点云大小: (${size.x.toFixed(2)}, ${size.y.toFixed(2)}, ${size.z.toFixed(2)})`);
+                    console.log(`最大尺寸: ${maxDim.toFixed(2)}`);
+                    
+                    // 优化相机距离，使点云居中显示
+                    const distance = maxDim * 0.8;  // 更近的距离让点云显示更大
+                    // 设置相机位置，确保从合适的角度观看
+                    camera.position.set(center.x + distance, center.y + distance * 0.5, center.z + distance);
+                    controls.target.copy(center);
+                    
+                    // 设置控制器的缩放限制
+                    controls.minDistance = distance * 0.05;
+                    controls.maxDistance = distance * 20;
+                    controls.enableZoom = true;
+                    controls.enablePan = true;
+                    controls.enableRotate = true;
+                    
+                    controls.update();
+                    
+                    console.log(`相机距离: ${distance.toFixed(2)}`);
+                    console.log(`相机位置: (${camera.position.x.toFixed(2)}, ${camera.position.y.toFixed(2)}, ${camera.position.z.toFixed(2)})`);
+                    console.log(`控制器目标: (${controls.target.x.toFixed(2)}, ${controls.target.y.toFixed(2)}, ${controls.target.z.toFixed(2)})`);
+                    
+                    updateStatus('点云加载完成，准备就绪');
+                },
+                function(progress) {
+                    const percent = Math.round((progress.loaded / progress.total) * 100);
+                    document.getElementById('loading').textContent = `加载中... ${percent}%`;
+                },
+                function(error) {
+                    console.error('加载点云失败:', error);
+                    updateStatus('错误: 加载点云失败');
+                    document.getElementById('loading').textContent = '加载失败';
+                }
+            );
+        }
+        
+        // 设置控制器
+        function setupControls() {
+            const pointSizeSlider = document.getElementById('pointSize');
+            const opacitySlider = document.getElementById('opacity');
+            
+            pointSizeSlider.addEventListener('input', function() {
+                if (pointCloud) {
+                    pointCloud.material.size = parseFloat(this.value);
+                    document.getElementById('pointSizeValue').textContent = this.value;
+                }
+            });
+            
+            opacitySlider.addEventListener('input', function() {
+                if (pointCloud) {
+                    pointCloud.material.opacity = parseFloat(this.value);
+                    document.getElementById('opacityValue').textContent = this.value;
+                }
+            });
+            
+            // 深度控制
+            const depthMinSlider = document.getElementById('depthMin');
+            const depthMaxSlider = document.getElementById('depthMax');
+            const depthScaleSlider = document.getElementById('depthScale');
+            
+            depthMinSlider.addEventListener('input', function() {
+                document.getElementById('depthMinValue').textContent = this.value + '%';
+                updateDepthFilter();
+            });
+            
+            depthMaxSlider.addEventListener('input', function() {
+                document.getElementById('depthMaxValue').textContent = this.value + '%';
+                updateDepthFilter();
+            });
+            
+            depthScaleSlider.addEventListener('input', function() {
+                document.getElementById('depthScaleValue').textContent = this.value;
+                updateDepthScale();
+            });
+            
+            // 按钮事件监听器
+            document.getElementById('resetViewBtn').addEventListener('click', resetView);
+            document.getElementById('toggleAnimationBtn').addEventListener('click', toggleAnimation);
+            document.getElementById('downloadImageBtn').addEventListener('click', downloadImage);
+            document.getElementById('rainbowColorBtn').addEventListener('click', () => changeColorScheme('rainbow'));
+            document.getElementById('depthColorBtn').addEventListener('click', () => changeColorScheme('depth'));
+            document.getElementById('originalColorBtn').addEventListener('click', () => changeColorScheme('original'));
+        }
+        
+        // 渲染循环
+        function animate() {
+            animationId = requestAnimationFrame(animate);
+            
+            controls.update();
+            
+            if (isAnimating && pointCloud) {
+                pointCloud.rotation.y += 0.005;
+            }
+            
+            // 添加渲染调试信息
+            if (frameCount === 0 && pointCloud) {
+                console.log('首次渲染调试信息:');
+                console.log('点云对象:', pointCloud);
+                console.log('点云可见性:', pointCloud.visible);
+                console.log('点云材质:', pointCloud.material);
+                console.log('点云几何体:', pointCloud.geometry);
+                console.log('场景子对象数量:', scene.children.length);
+                console.log('相机位置:', camera.position);
+                console.log('相机目标:', controls.target);
+                console.log('渲染器大小:', renderer.getSize(new THREE.Vector2()));
+            }
+            
+            renderer.render(scene, camera);
+            
+            // 更新FPS
+            frameCount++;
+            const now = Date.now();
+            if (now - lastTime >= 1000) {
+                document.getElementById('fps').textContent = frameCount;
+                frameCount = 0;
+                lastTime = now;
+            }
+        }
+        
+        // 重置视角
+        function resetView() {
+            if (pointCloud) {
+                const geometry = pointCloud.geometry;
+                geometry.computeBoundingBox();
+                const box = geometry.boundingBox;
+                const center = box.getCenter(new THREE.Vector3());
+                const size = box.getSize(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z);
+                
+                // 使用与初始化相同的相机位置逻辑
+                const distance = maxDim * 1.2;
+                camera.position.set(center.x + distance, center.y + distance * 0.5, center.z + distance);
+                controls.target.copy(center);
+                controls.update();
+            }
+        }
+        
+        // 切换动画
+        function toggleAnimation() {
+            isAnimating = !isAnimating;
+        }
+        
+        // 下载截图
+        function downloadImage() {
+            const link = document.createElement('a');
+            link.download = 'pointcloud_screenshot.png';
+            link.href = renderer.domElement.toDataURL();
+            link.click();
+        }
+        
+        // 深度过滤函数
+        function updateDepthFilter() {
+            if (!pointCloud) return;
+            
+            const geometry = pointCloud.geometry;
+            const positions = geometry.attributes.position;
+            const colors = geometry.attributes.color;
+            
+            // 计算深度范围
+            let minZ = Infinity, maxZ = -Infinity;
+            for (let i = 0; i < positions.count; i++) {
+                const z = positions.getZ(i);
+                minZ = Math.min(minZ, z);
+                maxZ = Math.max(maxZ, z);
+            }
+            
+            const depthRange = maxZ - minZ;
+            const minPercent = parseFloat(document.getElementById('depthMin').value) / 100;
+            const maxPercent = parseFloat(document.getElementById('depthMax').value) / 100;
+            const filterMinZ = minZ + depthRange * minPercent;
+            const filterMaxZ = minZ + depthRange * maxPercent;
+            
+            // 更新点的可见性
+            for (let i = 0; i < positions.count; i++) {
+                const z = positions.getZ(i);
+                const alpha = (z >= filterMinZ && z <= filterMaxZ) ? 1.0 : 0.0;
+                
+                // 通过设置alpha通道来控制可见性
+                if (colors.itemSize === 4) {
+                    colors.setW(i, alpha);
+                } else {
+                    // 如果没有alpha通道，通过调整颜色亮度
+                    const factor = alpha;
+                    colors.setX(i, originalColors[i * 3] * factor);
+                    colors.setY(i, originalColors[i * 3 + 1] * factor);
+                    colors.setZ(i, originalColors[i * 3 + 2] * factor);
+                }
+            }
+            
+            colors.needsUpdate = true;
+        }
+        
+        // 深度缩放函数
+        function updateDepthScale() {
+            if (!pointCloud) return;
+            
+            const scale = parseFloat(document.getElementById('depthScale').value);
+            const geometry = pointCloud.geometry;
+            const positions = geometry.attributes.position;
+            
+            // 恢复原始位置
+            if (originalPositions) {
+                for (let i = 0; i < positions.count; i++) {
+                    const x = originalPositions[i * 3];
+                    const y = originalPositions[i * 3 + 1];
+                    const z = originalPositions[i * 3 + 2];
+                    
+                    // 只缩放Z轴（深度）
+                    positions.setXYZ(i, x, y, z * scale);
+                }
+                
+                positions.needsUpdate = true;
+                geometry.computeBoundingBox();
+            }
+        }
+        
+        // 改变颜色方案
+        function changeColorScheme(scheme) {
+            if (!pointCloud) return;
+            
+            const geometry = pointCloud.geometry;
+            const positions = geometry.attributes.position;
+            const colors = geometry.attributes.color;
+            
+            for (let i = 0; i < positions.count; i++) {
+                let r, g, b;
+                
+                switch (scheme) {
+                    case 'rainbow':
+                        const hue = (i / positions.count) * 360;
+                        const rgb = hslToRgb(hue / 360, 1, 0.5);
+                        r = rgb[0];
+                        g = rgb[1];
+                        b = rgb[2];
+                        break;
+                        
+                    case 'depth':
+                        const z = positions.getZ(i);
+                        const normalizedZ = (z + 5) / 10; // 假设深度范围
+                        r = normalizedZ;
+                        g = 0.5;
+                        b = 1 - normalizedZ;
+                        break;
+                        
+                    case 'original':
+                        r = originalColors[i * 3];
+                        g = originalColors[i * 3 + 1];
+                        b = originalColors[i * 3 + 2];
+                        break;
+                }
+                
+                colors.setXYZ(i, r, g, b);
+            }
+            
+            colors.needsUpdate = true;
+        }
+        
+        // HSL转RGB
+        function hslToRgb(h, s, l) {
+            let r, g, b;
+            
+            if (s === 0) {
+                r = g = b = l;
+            } else {
+                const hue2rgb = (p, q, t) => {
+                    if (t < 0) t += 1;
+                    if (t > 1) t -= 1;
+                    if (t < 1/6) return p + (q - p) * 6 * t;
+                    if (t < 1/2) return q;
+                    if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+                    return p;
+                };
+                
+                const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+                const p = 2 * l - q;
+                r = hue2rgb(p, q, h + 1/3);
+                g = hue2rgb(p, q, h);
+                b = hue2rgb(p, q, h - 1/3);
+            }
+            
+            return [r, g, b];
+        }
+        
+        // 窗口大小调整
+        window.addEventListener('resize', function() {
+            const renderArea = document.getElementById('renderArea');
+            const displayWidth = renderArea.clientWidth;
+            const displayHeight = renderArea.clientHeight;
+            
+            camera.aspect = displayWidth / displayHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(displayWidth, displayHeight);
+        });
+        
+        // 初始化
+        init();
+    </script>
+</body>
+</html>

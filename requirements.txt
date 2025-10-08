@@ -1,0 +1,60 @@
+# Web框架
+starlette==0.37.2
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+jinja2==3.1.2
+
+# WebSocket支持（Starlette内置，但确保兼容性）
+websockets>=11.0.0
+
+# 3D高斯散射相关
+torch>=2.0.0
+torchvision>=0.15.0
+numpy>=1.21.0
+opencv-python>=4.5.0
+pillow>=8.0.0
+matplotlib>=3.5.0
+scipy>=1.7.0
+scikit-image>=0.19.0
+tqdm>=4.62.0
+
+# 3D处理和点云
+open3d>=0.16.0
+plyfile>=0.7.4
+trimesh>=3.15.0
+
+# 图像处理和计算机视觉
+imageio>=2.9.0
+imageio-ffmpeg>=0.4.7
+
+# 数学和科学计算
+einops>=0.6.0
+kornia>=0.6.0
+
+# 深度学习和AI模型
+transformers>=4.30.0
+timm>=0.9.0
+diffusers>=0.20.0
+
+# 超分辨率和图像增强
+basicsr>=1.4.2
+realesrgan>=0.3.0
+esrgan>=1.0.0
+
+# 计算机视觉高级功能
+albumentations>=1.3.0
+opencv-contrib-python>=4.8.0
+
+# 文件处理
+aiofiles>=22.1.0
+
+# 系统和工具
+pathlib2>=2.3.0; python_version<"3.4"
+
+# 可选：COLMAP支持（如果需要）
+# pycolmap>=0.4.0
+
+# 开发和调试工具（可选）
+# pytest>=7.0.0
+# black>=22.0.0
+# flake8>=5.0.0

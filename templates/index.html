@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D高斯散射点云生成器</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .main-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+            margin: 2rem auto;
+            max-width: 1200px;
+        }
+        
+        .upload-area {
+            border: 3px dashed #667eea;
+            border-radius: 15px;
+            padding: 3rem;
+            text-align: center;
+            transition: all 0.3s ease;
+            background: rgba(102, 126, 234, 0.05);
+        }
+        
+        .upload-area:hover {
+            border-color: #764ba2;
+            background: rgba(118, 75, 162, 0.1);
+            transform: translateY(-2px);
+        }
+        
+        .upload-area.dragover {
+            border-color: #28a745;
+            background: rgba(40, 167, 69, 0.1);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            border: none;
+            border-radius: 25px;
+            padding: 12px 30px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+        
+        .progress {
+            height: 8px;
+            border-radius: 10px;
+            background: rgba(102, 126, 234, 0.1);
+        }
+        
+        .progress-bar {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            border-radius: 10px;
+        }
+        
+        .result-card {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+        }
+        
+        .result-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+        }
+        
+        .status-badge {
+            border-radius: 20px;
+            padding: 8px 16px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        
+        .preview-image {
+            max-width: 100%;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        .loading-spinner {
+            display: none;
+        }
+        
+        .loading-spinner.show {
+            display: block;
+        }
+        
+        .file-info {
+            background: rgba(102, 126, 234, 0.1);
+            border-radius: 10px;
+            padding: 1rem;
+            margin: 1rem 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="main-container p-5">
+            <div class="text-center mb-5">
+                <h1 class="display-4 fw-bold text-primary mb-3">
+                    <i class="fas fa-cube me-3"></i>3D高斯散射点云生成器
+                </h1>
+                <p class="lead text-muted">上传图片，生成精美的3D点云模型</p>
+            </div>
+            
+            <!-- 上传区域 -->
+            <div class="row mb-5">
+                <div class="col-12">
+                    <form id="uploadForm" enctype="multipart/form-data">
+                        <div class="upload-area" id="uploadArea">
+                            <i class="fas fa-cloud-upload-alt fa-4x text-primary mb-3"></i>
+                            <h4>拖拽图片到这里或点击选择</h4>
+                            <p class="text-muted mb-4">支持 JPG, PNG, JPEG 格式，最大 10MB</p>
+                            <input type="file" id="fileInput" name="files" multiple accept="image/*" class="d-none">
+                            <button type="button" class="btn btn-primary btn-lg" onclick="document.getElementById('fileInput').click()">
+                                <i class="fas fa-folder-open me-2"></i>选择图片
+                            </button>
+                        </div>
+                        
+                        <!-- 文件预览 -->
+                        <div id="filePreview" class="mt-4" style="display: none;"></div>
+                        
+                        <!-- 参数控制滑块 -->
+                        <div class="row mt-4" id="parameterControls" style="display: none;">
+                            <div class="col-md-6">
+                                <div class="card p-3">
+                                    <label for="samplingPointsSlider" class="form-label fw-bold">
+                                        <i class="fas fa-dot-circle me-2 text-primary"></i>采样点数
+                                    </label>
+                                    <div class="d-flex align-items-center">
+                                        <input type="range" class="form-range me-3" id="samplingPointsSlider" 
+                                               min="1" max="10" value="8" step="1">
+                                        <span id="samplingPointsValue" class="badge bg-primary fs-6">40,000</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between text-muted small mt-1">
+                                        <span>5K</span>
+                                        <span>15K</span>
+                                        <span>25K</span>
+                                        <span>35K</span>
+                                        <span>45K</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card p-3">
+                                    <label for="gaussianPointsSlider" class="form-label fw-bold">
+                                        <i class="fas fa-cube me-2 text-success"></i>高斯点数
+                                    </label>
+                                    <div class="d-flex align-items-center">
+                                        <input type="range" class="form-range me-3" id="gaussianPointsSlider" 
+                                               min="1" max="10" value="8" step="1">
+                                        <span id="gaussianPointsValue" class="badge bg-success fs-6">40,000</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between text-muted small mt-1">
+                                        <span>5K</span>
+                                        <span>15K</span>
+                                        <span>25K</span>
+                                        <span>35K</span>
+                                        <span>45K</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 高斯点密度控制 -->
+                        <div class="row mt-4" id="densityControls" style="display: none;">
+                            <div class="col-md-6">
+                                <div class="card p-3">
+                                    <label for="pointDensitySlider" class="form-label fw-bold">
+                                        <i class="fas fa-th me-2 text-info"></i>点云密度
+                                    </label>
+                                    <div class="d-flex align-items-center">
+                                        <input type="range" class="form-range me-3" id="pointDensitySlider" 
+                                               min="1" max="10" value="5" step="1">
+                                        <span id="pointDensityValue" class="badge bg-info fs-6">中等</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between text-muted small mt-1">
+                                        <span>稀疏</span>
+                                        <span>中等</span>
+                                        <span>密集</span>
+                                    </div>
+                                    <small class="text-muted mt-2 d-block">调整点云的密度分布，影响视觉效果和性能</small>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card p-3">
+                                    <label for="depthLayersSlider" class="form-label fw-bold">
+                                        <i class="fas fa-layer-group me-2 text-secondary"></i>深度层数
+                                    </label>
+                                    <div class="d-flex align-items-center">
+                                        <input type="range" class="form-range me-3" id="depthLayersSlider" 
+                                               min="2" max="8" value="3" step="1">
+                                        <span id="depthLayersValue" class="badge bg-secondary fs-6">3层</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between text-muted small mt-1">
+                                        <span>2层</span>
+                                        <span>5层</span>
+                                        <span>8层</span>
+                                    </div>
+                                    <small class="text-muted mt-2 d-block">控制深度层数，影响3D效果的层次感</small>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 4K超分选项 -->
+                        <div class="row mt-4" id="superResolutionControls" style="display: none;">
+                            <div class="col-md-6">
+                                <div class="card p-3">
+                                    <label class="form-label fw-bold">
+                                        <i class="fas fa-expand-arrows-alt me-2 text-warning"></i>4K超分辨率
+                                    </label>
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" id="enable4kUpscale" checked>
+                                        <label class="form-check-label" for="enable4kUpscale">
+                                            启用4K超分辨率增强
+                                        </label>
+                                    </div>
+                                    <small class="text-muted">将图像超分到4K分辨率，提高点云质量</small>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card p-3">
+                                    <label for="upscaleAlgorithm" class="form-label fw-bold">
+                                        <i class="fas fa-cogs me-2 text-info"></i>超分算法
+                                    </label>
+                                    <select class="form-select" id="upscaleAlgorithm">
+                                        <option value="real_esrgan">Real-ESRGAN (推荐)</option>
+                                        <option value="edsr">EDSR (深度学习)</option>
+                                        <option value="lanczos">Lanczos (快速)</option>
+                                        <option value="bicubic">双三次插值 (基础)</option>
+                                    </select>
+                                    <small class="text-muted">选择超分辨率算法，Real-ESRGAN效果最佳</small>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 处理按钮 -->
+                        <div class="text-center mt-4">
+                            <button type="submit" id="processBtn" class="btn btn-primary btn-lg" disabled>
+                                <i class="fas fa-magic me-2"></i>生成3D点云
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            
+            <!-- 进度条 -->
+            <div id="progressContainer" class="mb-4" style="display: none;">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold">处理进度</span>
+                    <span id="progressText">0%</span>
+                </div>
+                <div class="progress">
+                    <div id="progressBar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <!-- 加载动画 -->
+            <div id="loadingSpinner" class="text-center loading-spinner">
+                <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;" role="status">
+                    <span class="visually-hidden">处理中...</span>
+                </div>
+                <p class="mt-3 text-muted">正在生成3D点云，请稍候...</p>
+            </div>
+            
+            <!-- 结果展示 -->
+            <div id="resultsContainer" style="display: none;">
+                <h3 class="mb-4"><i class="fas fa-chart-line me-2"></i>处理结果</h3>
+                <div id="resultsContent" class="row"></div>
+            </div>
+            
+
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const filePreview = document.getElementById('filePreview');
+        const processBtn = document.getElementById('processBtn');
+        const uploadForm = document.getElementById('uploadForm');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+        const loadingSpinner = document.getElementById('loadingSpinner');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const resultsContent = document.getElementById('resultsContent');
+
+        const parameterControls = document.getElementById('parameterControls');
+        const samplingPointsSlider = document.getElementById('samplingPointsSlider');
+        const samplingPointsValue = document.getElementById('samplingPointsValue');
+        const gaussianPointsSlider = document.getElementById('gaussianPointsSlider');
+        const gaussianPointsValue = document.getElementById('gaussianPointsValue');
+        const superResolutionControls = document.getElementById('superResolutionControls');
+        const densityControls = document.getElementById('densityControls');
+        const pointDensitySlider = document.getElementById('pointDensitySlider');
+        const pointDensityValue = document.getElementById('pointDensityValue');
+        const depthLayersSlider = document.getElementById('depthLayersSlider');
+        const depthLayersValue = document.getElementById('depthLayersValue');
+        
+        let selectedFiles = [];
+        
+        // 滑块事件监听器
+        samplingPointsSlider.addEventListener('input', function() {
+            const value = parseInt(this.value) * 5000;
+            samplingPointsValue.textContent = value.toLocaleString();
+        });
+        
+        gaussianPointsSlider.addEventListener('input', function() {
+            const value = parseInt(this.value) * 5000;
+            gaussianPointsValue.textContent = value.toLocaleString();
+        });
+        
+        // 密度控制滑块事件监听器
+        pointDensitySlider.addEventListener('input', function() {
+            const value = parseInt(this.value);
+            const densityLabels = ['极稀疏', '很稀疏', '稀疏', '较稀疏', '中等', '较密集', '密集', '很密集', '极密集', '超密集'];
+            pointDensityValue.textContent = densityLabels[value - 1];
+        });
+        
+        depthLayersSlider.addEventListener('input', function() {
+            const value = parseInt(this.value);
+            depthLayersValue.textContent = value + '层';
+        });
+        
+        // 拖拽上传
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = Array.from(e.dataTransfer.files).filter(file => file.type.startsWith('image/'));
+            handleFiles(files);
+        });
+        
+        // 文件选择
+        fileInput.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files);
+            handleFiles(files);
+        });
+        
+        function handleFiles(files) {
+            selectedFiles = files;
+            displayFilePreview(files);
+            processBtn.disabled = files.length === 0;
+            
+            // 显示或隐藏参数控制面板
+            if (files.length > 0) {
+                parameterControls.style.display = 'block';
+                superResolutionControls.style.display = 'block';
+                densityControls.style.display = 'block';
+            } else {
+                parameterControls.style.display = 'none';
+                superResolutionControls.style.display = 'none';
+                densityControls.style.display = 'none';
+            }
+        }
+        
+        function displayFilePreview(files) {
+            if (files.length === 0) {
+                filePreview.style.display = 'none';
+                return;
+            }
+            
+            filePreview.style.display = 'block';
+            filePreview.innerHTML = '<h5 class="mb-3">已选择的图片:</h5>';
+            
+            files.forEach((file, index) => {
+                const fileContainer = document.createElement('div');
+                fileContainer.className = 'mb-3 p-3 border rounded';
+                
+                // 创建图片预览
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const imagePreview = document.createElement('img');
+                    imagePreview.src = e.target.result;
+                    imagePreview.className = 'img-thumbnail mb-2';
+                    imagePreview.style.maxWidth = '200px';
+                    imagePreview.style.maxHeight = '150px';
+                    fileContainer.insertBefore(imagePreview, fileContainer.firstChild);
+                };
+                reader.readAsDataURL(file);
+                
+                const fileInfo = document.createElement('div');
+                fileInfo.className = 'file-info d-flex align-items-center justify-content-between';
+                fileInfo.innerHTML = `
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-image text-primary me-2"></i>
+                        <span>${file.name}</span>
+                        <small class="text-muted ms-2">(${(file.size / 1024 / 1024).toFixed(2)} MB)</small>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeFile(${index})">
+                        <i class="fas fa-times"></i>
+                    </button>
+                `;
+                
+                fileContainer.appendChild(fileInfo);
+                filePreview.appendChild(fileContainer);
+            });
+        }
+        
+        function removeFile(index) {
+            selectedFiles.splice(index, 1);
+            displayFilePreview(selectedFiles);
+            processBtn.disabled = selectedFiles.length === 0;
+        }
+        
+        // 表单提交
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            if (selectedFiles.length === 0) {
+                alert('请先选择图片文件');
+                return;
+            }
+            
+            const formData = new FormData();
+            selectedFiles.forEach(file => {
+                formData.append('files', file);
+            });
+            
+            // 添加滑块参数
+            const samplingPoints = parseInt(samplingPointsSlider.value) * 5000;
+            const gaussianPoints = parseInt(gaussianPointsSlider.value) * 5000;
+            formData.append('sampling_points', samplingPoints);
+            formData.append('gaussian_points', gaussianPoints);
+            
+            // 添加密度参数
+            const pointDensity = parseInt(pointDensitySlider.value);
+            const depthLayers = parseInt(depthLayersSlider.value);
+            formData.append('point_density', pointDensity);
+            formData.append('depth_layers', depthLayers);
+            
+            // 添加超分参数
+            const enable4kUpscale = document.getElementById('enable4kUpscale').checked;
+            const upscaleAlgorithm = document.getElementById('upscaleAlgorithm').value;
+            formData.append('enable_4k_upscale', enable4kUpscale);
+            formData.append('upscale_algorithm', upscaleAlgorithm);
+            
+            showProgress();
+            
+            try {
+                const response = await fetch('/process', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error('处理失败');
+                }
+                
+                const result = await response.json();
+                displayResults(result);
+                
+            } catch (error) {
+                console.error('Error:', error);
+                alert('处理过程中出现错误，请重试');
+            } finally {
+                hideProgress();
+            }
+        });
+        
+        function showProgress() {
+            progressContainer.style.display = 'block';
+            loadingSpinner.classList.add('show');
+            processBtn.disabled = true;
+            
+            // 模拟进度
+            let progress = 0;
+            const interval = setInterval(() => {
+                progress += Math.random() * 15;
+                if (progress > 90) progress = 90;
+                
+                progressBar.style.width = progress + '%';
+                progressText.textContent = Math.round(progress) + '%';
+                
+                if (progress >= 90) {
+                    clearInterval(interval);
+                }
+            }, 500);
+        }
+        
+        function hideProgress() {
+            progressContainer.style.display = 'none';
+            loadingSpinner.classList.remove('show');
+            processBtn.disabled = false;
+            progressBar.style.width = '0%';
+            progressText.textContent = '0%';
+        }
+        
+        function displayResults(result) {
+            resultsContainer.style.display = 'block';
+            resultsContent.innerHTML = '';
+            
+            if (result.success) {
+                const resultCard = document.createElement('div');
+                resultCard.className = 'col-md-6 mb-4';
+                resultCard.innerHTML = `
+                    <div class="result-card p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="mb-0"><i class="fas fa-cube me-2"></i>生成的点云</h5>
+                            <span class="status-badge bg-success text-white">成功</span>
+                        </div>
+                        ${result.preview_image ? `
+                            <img src="${result.preview_image}" alt="点云预览" class="preview-image mb-3">
+                        ` : ''}
+                        <div class="d-grid gap-2">
+                            <a href="${result.download_url}" class="btn btn-primary" download>
+                                <i class="fas fa-download me-2"></i>下载点云文件 (.ply)
+                            </a>
+                            ${result.viewer_url ? `
+                                <a href="${result.viewer_url}" class="btn btn-success" target="_blank">
+                                    <i class="fas fa-eye me-2"></i>查看3D点云
+                                </a>
+                            ` : ''}
+                            ${result.preview_image ? `
+                                <a href="${result.preview_image}" class="btn btn-outline-primary" download>
+                                    <i class="fas fa-image me-2"></i>下载预览图
+                                </a>
+                            ` : ''}
+                        </div>
+                        <small class="text-muted mt-2 d-block">
+                            点数: ${result.point_count || 'N/A'} | 
+                            处理时间: ${result.processing_time || 'N/A'}秒
+                        </small>
+                    </div>
+                `;
+                resultsContent.appendChild(resultCard);
+            } else {
+                resultsContent.innerHTML = `
+                    <div class="col-12">
+                        <div class="alert alert-danger">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            处理失败: ${result.error || '未知错误'}
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+    </script>
+</body>
+</html>

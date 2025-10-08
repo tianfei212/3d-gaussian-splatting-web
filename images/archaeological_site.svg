@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="800" height="400" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="soilGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#92400e;stop-opacity:1" />
+      <stop offset="50%" style="stop-color:#a16207;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#78350f;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="stoneGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#6b7280;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#4b5563;stop-opacity:1" />
+    </linearGradient>
+    <radialGradient id="depthGradient" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" style="stop-color:#451a03;stop-opacity:0.8" />
+      <stop offset="100%" style="stop-color:#1c1917;stop-opacity:1" />
+    </radialGradient>
+  </defs>
+  
+  <!-- Background - Sky -->
+  <rect width="800" height="150" fill="#87ceeb"/>
+  
+  <!-- Ground Level -->
+  <rect x="0" y="150" width="800" height="250" fill="url(#soilGradient)"/>
+  
+  <!-- Excavation Pit -->
+  <path d="M 150 150 L 650 150 L 600 350 L 200 350 Z" fill="url(#depthGradient)" stroke="#451a03" stroke-width="2"/>
+  
+  <!-- Soil Layers -->
+  <rect x="150" y="150" width="500" height="40" fill="#a16207" opacity="0.7"/>
+  <rect x="160" y="190" width="480" height="35" fill="#92400e" opacity="0.8"/>
+  <rect x="170" y="225" width="460" height="30" fill="#78350f" opacity="0.9"/>
+  
+  <!-- Archaeological Artifacts -->
+  <!-- Pottery Shards -->
+  <ellipse cx="250" cy="200" rx="15" ry="8" fill="#dc2626" opacity="0.8"/>
+  <ellipse cx="280" cy="220" rx="12" ry="6" fill="#b91c1c" opacity="0.8"/>
+  <ellipse cx="320" cy="190" rx="18" ry="10" fill="#991b1b" opacity="0.8"/>
+  
+  <!-- Stone Tools -->
+  <polygon points="380,210 395,205 400,220 385,225" fill="url(#stoneGradient)"/>
+  <polygon points="420,240 435,235 440,250 425,255" fill="url(#stoneGradient)"/>
+  
+  <!-- Bones -->
+  <rect x="480" y="230" width="25" height="4" fill="#f3f4f6" rx="2"/>
+  <rect x="510" y="245" width="30" height="5" fill="#e5e7eb" rx="2"/>
+  <rect x="460" y="260" width="20" height="3" fill="#f9fafb" rx="1"/>
+  
+  <!-- Metal Objects -->
+  <circle cx="350" cy="270" r="6" fill="#fbbf24"/>
+  <circle cx="380" cy="285" r="4" fill="#f59e0b"/>
+  
+  <!-- Excavation Tools -->
+  <!-- Trowel -->
+  <rect x="550" y="180" width="40" height="8" fill="#8b5a2b" rx="2"/>
+  <rect x="590" y="175" width="15" height="18" fill="#6b7280"/>
+  
+  <!-- Brush -->
+  <rect x="300" y="320" width="30" height="6" fill="#8b5a2b"/>
+  <rect x="295" y="318" width="8" height="10" fill="#fbbf24"/>
+  
+  <!-- Measuring Tools -->
+  <rect x="200" y="300" width="80" height="3" fill="#fbbf24"/>
+  <text x="205" y="315" fill="#374151" font-family="Arial, sans-serif" font-size="8">50cm</text>
+  
+  <!-- Grid Lines -->
+  <g stroke="#fbbf24" stroke-width="1" opacity="0.6">
+    <line x1="200" y1="150" x2="200" y2="350"/>
+    <line x1="300" y1="150" x2="300" y2="350"/>
+    <line x1="400" y1="150" x2="400" y2="350"/>
+    <line x1="500" y1="150" x2="500" y2="350"/>
+    <line x1="600" y1="150" x2="600" y2="350"/>
+    
+    <line x1="150" y1="200" x2="650" y2="200"/>
+    <line x1="160" y1="250" x2="640" y2="250"/>
+    <line x1="170" y1="300" x2="630" y2="300"/>
+  </g>
+  
+  <!-- 3D Point Cloud Visualization Overlay -->
+  <g opacity="0.7">
+    <!-- Point cloud dots representing 3D reconstruction -->
+    <circle cx="220" cy="180" r="2" fill="#3b82f6"/>
+    <circle cx="235" cy="185" r="2" fill="#1d4ed8"/>
+    <circle cx="250" cy="190" r="2" fill="#2563eb"/>
+    <circle cx="265" cy="195" r="2" fill="#1e40af"/>
+    <circle cx="280" cy="200" r="2" fill="#1e3a8a"/>
+    
+    <circle cx="320" cy="210" r="2" fill="#059669"/>
+    <circle cx="335" cy="215" r="2" fill="#047857"/>
+    <circle cx="350" cy="220" r="2" fill="#065f46"/>
+    <circle cx="365" cy="225" r="2" fill="#064e3b"/>
+    
+    <circle cx="400" cy="240" r="2" fill="#dc2626"/>
+    <circle cx="415" cy="245" r="2" fill="#b91c1c"/>
+    <circle cx="430" cy="250" r="2" fill="#991b1b"/>
+    <circle cx="445" cy="255" r="2" fill="#7f1d1d"/>
+    
+    <circle cx="480" cy="270" r="2" fill="#7c3aed"/>
+    <circle cx="495" cy="275" r="2" fill="#6d28d9"/>
+    <circle cx="510" cy="280" r="2" fill="#5b21b6"/>
+    <circle cx="525" cy="285" r="2" fill="#4c1d95"/>
+  </g>
+  
+  <!-- Labels and Annotations -->
+  <text x="50" y="30" fill="#374151" font-family="Arial, sans-serif" font-size="20" font-weight="bold">考古挖掘现场 - 3D高斯散射重建</text>
+  
+  <!-- Legend -->
+  <rect x="20" y="60" width="200" height="80" fill="white" fill-opacity="0.9" stroke="#d1d5db" stroke-width="1" rx="4"/>
+  <text x="30" y="80" fill="#374151" font-family="Arial, sans-serif" font-size="12" font-weight="bold">图例说明</text>
+  
+  <circle cx="35" cy="95" r="3" fill="#dc2626"/>
+  <text x="45" y="100" fill="#374151" font-family="Arial, sans-serif" font-size="10">陶器碎片</text>
+  
+  <circle cx="35" cy="110" r="3" fill="#6b7280"/>
+  <text x="45" y="115" fill="#374151" font-family="Arial, sans-serif" font-size="10">石器工具</text>
+  
+  <circle cx="35" cy="125" r="3" fill="#3b82f6"/>
+  <text x="45" y="130" fill="#374151" font-family="Arial, sans-serif" font-size="10">3D点云数据</text>
+  
+  <!-- Depth Indicators -->
+  <text x="680" y="170" fill="#374151" font-family="Arial, sans-serif" font-size="10">地表</text>
+  <text x="680" y="220" fill="#374151" font-family="Arial, sans-serif" font-size="10">-50cm</text>
+  <text x="680" y="270" fill="#374151" font-family="Arial, sans-serif" font-size="10">-100cm</text>
+  <text x="680" y="320" fill="#374151" font-family="Arial, sans-serif" font-size="10">-150cm</text>
+  
+  <!-- Processing Info Box -->
+  <rect x="550" y="60" width="230" height="80" fill="white" fill-opacity="0.95" stroke="#d1d5db" stroke-width="1" rx="4"/>
+  <text x="560" y="80" fill="#374151" font-family="Arial, sans-serif" font-size="12" font-weight="bold">🤖 AI处理信息</text>
+  <text x="560" y="100" fill="#6b7280" font-family="Arial, sans-serif" font-size="10">检测到文物: 15个</text>
+  <text x="560" y="115" fill="#6b7280" font-family="Arial, sans-serif" font-size="10">3D点云: 8.2M个点</text>
+  <text x="560" y="130" fill="#6b7280" font-family="Arial, sans-serif" font-size="10">重建精度: 0.5mm</text>
+</svg>
